@@ -11,7 +11,7 @@ import hashlib
 from datetime import datetime
 from pathlib import Path
 import requests
-from anthropic import Anthropic
+import google.generativeai as genai
 
 # 設定
 REPO_URL = "https://github.com/xai-org/x-algorithm.git"
@@ -76,9 +76,12 @@ def read_file_content(file_path):
         print(f"ファイル読み込みエラー {file_path}: {e}")
         return None
 
-def translate_with_claude(english_text, file_name):
-    """Claude API を使って英文を日本語に翻訳"""
-    client = Anthropic()
+def translate_with_gemini(english_text, file_name):
+    """Gemini API を使って英文を日本語に翻訳"""
+    api_key = os.environ.get("GEMINI_API_KEY")
+    if not api_key:
+        raise ValueError("GEMINI_API_KEY is not set.")
+    genai.configure(api_key=api_key)
     
     system_prompt = """以下のルールに従って、GitHub リポジトリの README を日本語に翻訳してください：
 
@@ -91,21 +94,15 @@ def translate_with_claude(english_text, file_name):
 
 翻訳対象ファイル：""" + file_name
 
-    message = client.messages.create(
-        model="claude-opus-4-20250514",
-        max_tokens=8000,
-        messages=[
-            {
-                "role": "user",
-                "content": f"""以下の英文を上記ルールに従って日本語に翻訳してください：
-
-{english_text}"""
-            }
-        ],
-        system=system_prompt
+    model = genai.GenerativeModel(
+        model_name="gemini-2.5-pro",
+        system_instruction=system_prompt
     )
     
-    return message.content[0].text
+    prompt = f"以下の英文を上記ルールに従って日本語に翻訳してください：\n\n{english_text}"
+    response = model.generate_content(prompt)
+    
+    return response.text
 
 def process_readme(repo_path, file_rel_path, output_path):
     """README ファイルを日本語化して保存"""
@@ -117,8 +114,8 @@ def process_readme(repo_path, file_rel_path, output_path):
     if not content:
         return False
     
-    # Claude で翻訳
-    translated = translate_with_claude(content, str(file_rel_path))
+    # Gemini で翻訳
+    translated = translate_with_gemini(content, str(file_rel_path))
     
     # 出力ディレクトリを作成
     output_path.parent.mkdir(parents=True, exist_ok=True)
